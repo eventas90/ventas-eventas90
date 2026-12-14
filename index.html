@@ -3390,6 +3390,8 @@ async function sbSaveVenta(venta) {
     cliente_nombre:   venta.clienteNombre  || '',
     cliente_ciudad:   venta.clienteCiudad  || '',
     cliente_tel:      venta.clienteTel     || '',
+    cliente_direccion: venta.clienteDireccion || '',
+    direccion_tipo:   venta.direccionTipo   || '',
     vendedor_id:      venta.vendedorId     || '',
     vendedor_nombre:  venta.vendedorNombre || '',
     envio:            venta.envio          || 0,
@@ -7242,6 +7244,8 @@ function _mapVentaRow(v) {
     clienteNombre:   v.cliente_nombre  || '',
     clienteCiudad:   v.cliente_ciudad  || '',
     clienteTel:      v.cliente_tel     || '',
+    clienteDireccion: v.cliente_direccion || '',
+    direccionTipo:   v.direccion_tipo  || '',
     vendedorId:      v.vendedor_id     || '',
     vendedorNombre:  v.vendedor_nombre || '',
     envio:           v.envio           || 0,
@@ -8955,6 +8959,8 @@ async function guardarVenta() {
     clienteNombre: nombre,
     clienteCiudad: ciudad,
     clienteTel:    tel,
+    clienteDireccion: direccion,      // dirección elegida en la venta
+    direccionTipo:    _ventaDirTipo,  // 'casa' | 'trabajo'
     vendedorId,
     vendedorNombre: vendedor ? vendedor.nombre : '—',
     items:          [...vItemsActuales],
@@ -9618,6 +9624,17 @@ ${v.promesaPago && esParcial ? `<div class="bold" style="font-size:12px">Promesa
   win.onload = () => { setTimeout(() => { win.focus(); win.print(); }, 500); };
 }
 
+// Dirección de una venta: la que se eligió al registrarla (Casa o Trabajo).
+// Usa la dirección actual del cliente de ese tipo; si no, la copia guardada en la venta;
+// ventas viejas (sin tipo) → casa, como antes.
+function _direccionDeVenta(v, cli) {
+  cli = cli || {};
+  const tipo = v.direccionTipo || '';
+  const viva = tipo === 'trabajo' ? (cli.direccionTrabajo || '')
+             : tipo === 'casa'    ? (cli.direccionCasa || cli.direccion || '') : '';
+  return viva || v.clienteDireccion || cli.direccionCasa || cli.direccion || '';
+}
+
 function compartirWhatsApp(id) {
   const v = ventas.find(x => x.id === id);
   if (!v) return;
@@ -9626,7 +9643,7 @@ function compartirWhatsApp(id) {
   const tel = cli.tel || v.clienteTel || '';
 
   // Datos del cliente
-  const direccion   = cli.direccion  || v.clienteDireccion || '';
+  const direccion   = _direccionDeVenta(v, cli);
   const tel2        = cli.tel2       || '';
   const email       = cli.email      || '';
 
@@ -9676,7 +9693,7 @@ function copiarResumenVenta(id, el) {
   if (!v) return;
 
   const cli       = clientes.find(c => c.id === v.clienteId) || {};
-  const direccion = cli.direccion || v.clienteDireccion || '';
+  const direccion = _direccionDeVenta(v, cli);
   const tel       = cli.tel  || v.clienteTel  || '';
   const tel2      = cli.tel2 || '';
   const sep       = '━'.repeat(20);
@@ -9688,7 +9705,7 @@ function copiarResumenVenta(id, el) {
     '👤 Cliente: ' + v.clienteNombre,
     '📍 Ciudad: '  + (v.clienteCiudad || '—'),
   ];
-  if (direccion) texto.push('🏠 Dirección: ' + direccion);
+  if (direccion) texto.push((v.direccionTipo === 'trabajo' ? '🏢' : '🏠') + ' Dirección: ' + direccion);
   if (tel)       texto.push('📞 Teléfono: ' + tel);
   if (tel2)      texto.push('📱 Contacto alterno: ' + tel2);
   if (v.mapsLink) texto.push('🗺️ Ubicación: ' + v.mapsLink);
@@ -9854,7 +9871,7 @@ function imprimirEtiquetaEnvio(id) {
   if (!v) return;
 
   const cli      = clientes.find(c => c.id === v.clienteId) || {};
-  const direccion = cli.direccion || v.clienteDireccion || '—';
+  const direccion = _direccionDeVenta(v, cli) || '—';
   const ciudad    = cli.ciudad    || v.clienteCiudad    || '—';
   const tel       = cli.tel       || v.clienteTel       || '—';
   const tel2      = cli.tel2      || '';
@@ -10015,7 +10032,11 @@ function editarVenta(id, _modoAbono) {
   vClienteSelId = v.clienteId || null;
   const cli = clientes.find(c => c.id === v.clienteId) || {};
   document.getElementById('vClienteNombre').value    = v.clienteNombre   || cli.nombre    || '';
-  document.getElementById('vClienteDireccion').value = cli.direccion      || '';
+  // Dirección: la que se eligió en la venta (Casa/Trabajo), no siempre la de casa
+  if (cli.id) _actualizarSelectorDireccion(cli);
+  if (cli.id && v.direccionTipo && (cli.direccionCasa || cli.direccion) && cli.direccionTrabajo) vSetDireccion(v.direccionTipo);
+  if (v.direccionTipo) _ventaDirTipo = v.direccionTipo;
+  document.getElementById('vClienteDireccion').value = _direccionDeVenta(v, cli);
   document.getElementById('vClienteCiudad').value    = v.clienteCiudad   || cli.ciudad    || '';
   document.getElementById('vClienteTel').value       = v.clienteTel      || cli.tel       || '';
   document.getElementById('vClienteTel2').value      = cli.tel2           || '';
@@ -10091,7 +10112,7 @@ function editarVenta(id, _modoAbono) {
   // Guardar snapshot de los datos originales para detectar cambios
   _ventaSnapshot = JSON.stringify({
     clienteNombre:  v.clienteNombre || '',
-    clienteDireccion: (clientes.find(c=>c.id===v.clienteId)||{}).direccion || '',
+    clienteDireccion: (document.getElementById('vClienteDireccion')?.value || '').trim(),
     clienteCiudad:  v.clienteCiudad || '',
     clienteTel:     v.clienteTel    || '',
     clienteTel2:    (clientes.find(c=>c.id===v.clienteId)||{}).tel2 || '',
